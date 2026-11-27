@@ -1,0 +1,12 @@
+[Unit]
+Description=RELAY-42 local management socket
+
+[Socket]
+ListenStream=/run/relay42-control.sock
+SocketUser=root
+SocketGroup=relay42-admin
+SocketMode=0660
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

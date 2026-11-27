@@ -1,0 +1,23 @@
+[Unit]
+Description=RELAY-42 loopback dashboard
+Wants=relay42-broker.service
+After=relay42-broker.service
+
+[Service]
+User=relay42
+Group=relay42
+SupplementaryGroups=relay42-admin
+ExecStart=/usr/local/bin/relay42 web
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+PrivateDevices=true
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,11 @@
+[Unit]
+Description=Prepare RELAY-42 configuration and tunnel firewall
+Wants=network-online.target
+After=network-online.target nftables.service ufw.service
+Before=wg-quick@relay42.service relay42-caddy.service relay42-broker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/relay42 prepare
+RemainAfterExit=yes
+UMask=0027

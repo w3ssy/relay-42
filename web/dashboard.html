@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="de">
+<head>
+ <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+ <meta name="color-scheme" content="dark">
+ <title>RELAY-42</title><link rel="stylesheet" href="/dashboard.css">
+</head>
+<body>
+<a class="skip" href="#content">Zum Inhalt</a>
+<header class="topbar">
+ <a class="brand" href="/" aria-label="RELAY-42 Übersicht"><span class="mark" aria-hidden="true">◈</span> RELAY-42</a>
+ {{if .Authenticated}}
+ <nav aria-label="Verwaltung">
+  <a href="/" {{if eq .View "overview"}}aria-current="page"{{end}}>Übersicht</a>
+  <a href="/?view=sites" {{if eq .View "sites"}}aria-current="page"{{end}}>Standorte</a>
+  <a href="/?view=routes" {{if eq .View "routes"}}aria-current="page"{{end}}>Routen</a>
+  <a href="/?view=diagnostics" {{if eq .View "diagnostics"}}aria-current="page"{{end}}>Diagnose</a>
+ </nav>
+ <form method="post" action="/" class="logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="secondary" name="intent" value="logout">Abmelden</button></form>
+ {{end}}
+</header>
+<main id="content" {{if eq .View "login"}}class="login"{{end}}>
+ {{with .Error}}<p class="notice error" role="alert"><span aria-hidden="true">×</span> {{.}}</p>{{end}}
+ {{with .Message}}<p class="notice" role="status"><span aria-hidden="true">✓</span> {{.}}</p>{{end}}
+ {{if eq .View "login"}}
+ <section class="panel"><h1>Admin-Anmeldung</h1>
+ <form method="post" action="/login" class="fields">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label>Benutzername <input name="username" autocomplete="username" required></label>
+  <label>Passwort <input type="password" name="password" autocomplete="current-password" required></label>
+  <button type="submit">Anmelden</button>
+ </form></section>
+ {{else if .Snapshot}}
+ {{$p := .}}{{$s := .Snapshot}}
+ {{if .Review}}{{$r := .Review}}
+ <section class="panel review" aria-labelledby="review-title">
+  <h2 id="review-title">Änderung prüfen</h2>
+  <p><strong>{{actionTitle $r.Operation.Action}}</strong> · <code>{{if $r.Host}}{{$r.Host}}{{else}}{{$r.Operation.ID}}{{end}}</code></p>
+  {{if eq $r.Operation.Action "site.add"}}<p>Anzeigename: {{$r.Operation.Name}}</p>{{end}}
+  {{if eq $r.Operation.Action "site.register"}}<p>Öffentlicher Schlüssel: <code>{{$r.Operation.Key}}</code></p>{{end}}
+  {{if eq $r.Operation.Action "site.revoke"}}
+  <p>Betroffene Routen</p>
+  {{if $r.Affected}}<ul>{{range $r.Affected}}<li><code>{{.}}</code></li>{{end}}</ul>{{else}}<p>Keine</p>{{end}}
+  {{end}}
+  <div class="comparison">
+   {{with $r.Route.Active}}<div><h3>Aktiv</h3>{{template "spec" .RouteSpec}}</div>{{end}}
+   {{with $r.Route.Pending}}<div><h3>Ausstehend</h3>{{template "spec" .RouteSpec}}</div>{{end}}
+   {{with $r.Route.Disabled}}<div><h3>Deaktiviert</h3>{{template "spec" .RouteSpec}}</div>{{end}}
+   {{with $r.Candidate}}<div><h3>Vorgeschlagen</h3>{{template "spec" .}}{{if $r.Operation.Spec.Hash}}<p>Ein neues Passwort wird übernommen.</p>{{end}}</div>{{end}}
+  </div>
+  <form method="post" class="actions">
+   <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="review_id" value="{{$r.Nonce}}">
+   <button name="intent" value="confirm">Änderung bestätigen</button><button class="secondary" name="intent" value="cancel">Abbrechen</button>
+  </form>
+ </section>
+ {{end}}
+ {{if eq .View "overview"}}
+ <div class="pagehead"><div><h1>Übersicht</h1><p>Gateway <code>{{$s.Gateway.Domain}}</code> · Tunnel <code>{{$s.Gateway.Network}}</code></p></div>
+ <a class="button secondary" href="/">Status aktualisieren</a></div>
+ <div class="stats">
+  <a class="panel stat" href="/?view=sites"><span>Standorte</span><strong>{{.SiteCount}}</strong></a>
+  <a class="panel stat" href="/?view=routes"><span>Aktive Routen</span><strong>{{.ActiveCount}}</strong></a>
+  <a class="panel stat" href="/?view=routes"><span>Ausstehende Schritte</span><strong>{{.PendingCount}}</strong></a>
+ </div>
+ <div class="overview">
+ <section class="panel"><div class="sectionhead"><h2>Standorte</h2><a href="/?view=sites">Verwalten</a></div>
+ {{with $s.HandshakeError}}<p class="notice error">{{.}}</p>{{end}}
+ {{range keysSites $s.Sites}}{{$site := index $s.Sites .}}{{$at := index $s.Handshakes .}}
+ <div class="row"><strong>{{$site.Name}}</strong><code>{{$site.IP}}</code>
+  <span class="badge {{if $site.Revoked}}stopped{{else if gtZero $at}}ready{{else}}pending{{end}}"><span aria-hidden="true">{{if $site.Revoked}}×{{else if gtZero $at}}✓{{else}}◷{{end}}</span> {{siteStatus $site $at}}</span><div>Letzter Handshake <time>{{nowText $at}}</time></div>
+ </div>
+ {{else}}<p class="muted">Noch keine Standorte eingerichtet.</p><a href="/?view=sites">Standort anlegen</a>{{end}}
+ </section>
+ <section class="panel"><div class="sectionhead"><h2>Routen</h2><a href="/?view=routes">Verwalten</a></div>
+ {{range keysRoutes $s.Routes}}{{$r := index $s.Routes .}}
+ <div class="row"><strong><code>{{$r.Host}}</code></strong>
+  <span class="badge {{if $r.Active}}ready{{else if $r.Pending}}pending{{end}}"><span aria-hidden="true">{{if $r.Active}}✓{{else if $r.Pending}}◷{{else}}–{{end}}</span> {{routeStatus $r}}</span>
+  {{with index (index $s.Checks .) "Upstream"}}{{if gtZero .At}}<p>Letzte Erreichbarkeitsprüfung <strong>{{.Message}}</strong> <time>{{nowText .At}}</time></p>{{end}}{{else}}<p class="muted">Erreichbarkeit noch nicht geprüft.</p>{{end}}
+ </div>
+ {{else}}<p class="muted">Noch keine Routen konfiguriert.</p>{{end}}
+ </section>
+ </div>
+ {{if .PendingCount}}<section class="panel">
+  <h2>Ausstehende Einrichtung</h2>
+  <ul>
+  {{range keysSites $s.Sites}}{{$site := index $s.Sites .}}{{if and (not $site.Revoked) (not (gtZero (index $s.Handshakes .)))}}
+   <li><a href="/?view=sites#site-{{.}}">{{$site.Name}}</a> · {{siteStatus $site (index $s.Handshakes .)}}</li>
+  {{end}}{{end}}
+  {{range keysRoutes $s.Routes}}{{$r := index $s.Routes .}}{{if $r.Pending}}
+   <li><a href="/?view=routes#route-{{.}}">{{$r.Host}}</a> · Listener einrichten und prüfen</li>
+  {{end}}{{end}}
+  {{range keysCleanup $s.Cleanup}}{{$c := index $s.Cleanup .}}
+   <li><a href="/?view=routes#cleanup-{{.}}">{{$c.Host}}</a> · Listener bei <code>{{$c.Site}}</code> entfernen</li>
+  {{end}}
+  </ul>
+ </section>{{end}}
+ {{end}}
+ {{if eq .View "sites"}}
+ <div class="pagehead"><div><h1>Standorte</h1><p>Connectoren registrieren und WireGuard-Handshakes prüfen.</p></div><a class="button secondary" href="/?view=sites">Handshake prüfen</a></div>
+ {{with $s.HandshakeError}}<p class="notice error">{{.}}</p>{{end}}
+ <section class="panel">
+  <h2>Standort anlegen</h2>
+  <form method="post" action="/?view=sites" class="fields inline">
+   <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="site.add">
+   <label>Anzeigename <input name="name" placeholder="Outpost 01" required maxlength="80"></label>
+   <label>Kennung <input name="id" placeholder="outpost-01" pattern="[a-z0-9][a-z0-9\-]*" required maxlength="63"></label>
+   <button name="intent" value="review">Standort prüfen</button>
+  </form>
+ </section>
+ {{range keysSites $s.Sites}}{{$site := index $s.Sites .}}{{$at := index $s.Handshakes .}}
+ <section class="panel" id="site-{{.}}">
+  <div class="sectionhead"><h2>{{$site.Name}}</h2>
+   <span class="badge {{if $site.Revoked}}stopped{{else if gtZero $at}}ready{{else}}pending{{end}}"><span aria-hidden="true">{{if $site.Revoked}}×{{else if gtZero $at}}✓{{else}}◷{{end}}</span> {{siteStatus $site $at}}</span>
+  </div>
+  <dl class="data"><div><dt>Kennung</dt><dd><code>{{$site.ID}}</code></dd></div><div><dt>Tunnel-IP</dt><dd><code>{{$site.IP}}</code></dd></div><div><dt>Letzter WireGuard-Handshake</dt><dd><time>{{nowText $at}}</time></dd></div></dl>
+  {{if not $site.Revoked}}
+   {{if not $site.PublicKey}}
+   <h3>Auf dem Connector ausführen</h3>
+   <pre tabindex="0">{{connectorInit $s.Gateway $site $s.PublicKey}}</pre>
+   <form method="post" action="/?view=sites" class="fields inline">
+    <input type="hidden" name="csrf" value="{{$p.CSRF}}"><input type="hidden" name="action" value="site.register"><input type="hidden" name="id" value="{{$site.ID}}">
+    <label>Öffentlicher Connector-Schlüssel <input name="key" required maxlength="44" spellcheck="false" size="44"></label>
+    <button name="intent" value="review">Schlüssel prüfen</button>
+   </form>
+   {{else}}
+   <p>Öffentlicher Connector-Schlüssel <code>{{$site.PublicKey}}</code></p>
+   {{if not (gtZero $at)}}<p>Der erste Handshake steht noch aus. Prüfe den WireGuard-Dienst und den UDP-Endpunkt am Connector.</p>{{end}}
+   {{end}}
+   <form method="post" action="/?view=sites" class="actions">
+    <input type="hidden" name="csrf" value="{{$p.CSRF}}"><input type="hidden" name="action" value="site.revoke"><input type="hidden" name="id" value="{{$site.ID}}">
+    <button class="danger" name="intent" value="review">Widerruf prüfen</button>
+   </form>
+  {{end}}
+ </section>
+ {{end}}
+ {{end}}
+ {{if eq .View "routes"}}
+ <div class="pagehead"><div><h1>Routen</h1><p>Veröffentlichte Dienste unter <code>{{$s.Gateway.Domain}}</code></p></div>{{if .Edit.Label}}<a href="/?view=routes">Neue Route anlegen</a>{{end}}</div>
+ <section class="panel">
+  <h2>{{if .Edit.Label}}Route bearbeiten{{else}}Route anlegen{{end}}</h2>
+  {{if not .SiteCount}}<p><a href="/?view=sites">Zuerst einen Standort anlegen</a></p>{{else}}
+  <form method="post" action="/?view=routes{{if .Edit.Label}}&amp;edit={{.Edit.Label}}{{end}}" class="fields">
+   <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="route.stage">
+   <div class="fieldgrid">
+    <label>Subdomain <input name="id" value="{{.Edit.Label}}" {{if .Edit.Label}}readonly{{end}} placeholder="demo" pattern="[a-z0-9][a-z0-9\-]*" required maxlength="63"></label>
+    <label>Standort <select name="site" required><option value="">Standort wählen</option>
+    {{range keysSites $s.Sites}}{{$site := index $s.Sites .}}{{if not $site.Revoked}}<option value="{{.}}" {{if eq . $p.EditSpec.Site}}selected{{end}}>{{$site.Name}}</option>{{end}}{{end}}
+    </select></label>
+    <label>Upstream <input name="upstream" type="url" value="{{.EditSpec.Upstream}}" placeholder="http://127.0.0.1:8080" required></label>
+    <label>Interne CA (optional) <input name="ca" value="{{.EditSpec.CA}}" placeholder="outpost-ca" pattern="[a-z0-9][a-z0-9\-]*" maxlength="63"></label>
+   </div>
+   <fieldset><legend>Zugriff</legend>
+    <label class="choice"><input type="radio" name="access" value="protected" {{if ne .EditSpec.Access "public"}}checked{{end}}> Geschützt (Basic Auth)</label>
+    <label class="choice"><input type="radio" name="access" value="public" {{if eq .EditSpec.Access "public"}}checked{{end}}> Öffentlich (ohne Anmeldung)</label>
+   </fieldset>
+   <div class="fieldgrid">
+    <label>Basic-Auth-Benutzername <input name="user" value="{{.EditSpec.User}}" autocomplete="off"></label>
+    <label>{{if .Edit.Label}}Neues Passwort (optional){{else}}Passwort für geschützten Zugriff{{end}} <input name="route_password" type="password" autocomplete="new-password"></label>
+   </div>
+   <button name="intent" value="review">Route prüfen</button>
+  </form>
+  {{end}}
+ </section>
+ {{range keysRoutes $s.Routes}}{{$r := index $s.Routes .}}
+ <section class="panel" id="route-{{.}}">
+  <div class="sectionhead"><h2><code>{{$r.Host}}</code></h2><span class="badge {{if $r.Active}}ready{{else if $r.Pending}}pending{{end}}"><span aria-hidden="true">{{if $r.Active}}✓{{else if $r.Pending}}◷{{else}}–{{end}}</span> {{routeStatus $r}}</span></div>
+  {{with $r.Active}}<h3>Aktiv</h3>{{template "spec" .RouteSpec}}<p><a href="{{publicURL $s.Gateway $r.Host}}">Veröffentlichte Route öffnen</a></p>{{end}}
+  {{with $r.Pending}}<h3>Einrichtung ausstehend</h3>{{template "spec" .RouteSpec}}
+   <p>Auf dem Connector <code>{{.Site}}</code> ausführen</p><pre tabindex="0">{{connectorApply .}}</pre>
+  {{end}}
+  {{if and (not $r.Active) (not $r.Pending)}}{{with $r.Disabled}}{{template "spec" .RouteSpec}}{{end}}{{end}}
+  <form method="post" action="/?view=routes" class="actions">
+   <input type="hidden" name="csrf" value="{{$p.CSRF}}"><input type="hidden" name="id" value="{{.}}"><input type="hidden" name="intent" value="review">
+   {{if $r.Pending}}<button name="action" value="route.activate">Aktivierung prüfen</button>{{end}}
+   {{if and (not $r.Active) (not $r.Pending)}}<button name="action" value="route.enable">Erneut einrichten</button>{{end}}
+   <a class="button secondary" href="/?view=routes&amp;edit={{.}}">Bearbeiten</a>
+   {{if or $r.Active $r.Pending}}<button class="secondary" name="action" value="route.disable">Deaktivieren</button>{{end}}
+   <button class="danger" name="action" value="route.remove">Entfernen</button>
+  </form>
+ </section>
+ {{end}}
+ {{range keysCleanup $s.Cleanup}}{{$c := index $s.Cleanup .}}
+ <section class="panel" id="cleanup-{{.}}">
+  <h2>Listener entfernen · <code>{{$c.Host}}</code></h2>
+  <p>Einrichtung ausstehend. Auf <code>{{$c.Site}}</code> ausführen.</p>
+  <pre tabindex="0">{{cleanupCommand $c}}</pre>
+  <form method="post" action="/?view=routes" class="actions">
+   <input type="hidden" name="csrf" value="{{$p.CSRF}}"><input type="hidden" name="id" value="{{.}}"><input type="hidden" name="action" value="cleanup.ack">
+   <button class="secondary" name="intent" value="review">Bereinigung prüfen</button>
+  </form>
+ </section>
+ {{end}}
+ {{end}}
+ {{if eq .View "diagnostics"}}
+ <div class="pagehead"><div><h1>Diagnose</h1><p>Prüfschritte für konfigurierte Routen</p></div></div>
+ {{range keysRoutes $s.Routes}}{{$r := index $s.Routes .}}{{$checks := index $s.Checks .}}
+ <section class="panel">
+  <div class="sectionhead"><h2><code>{{$r.Host}}</code></h2>
+  {{if or $r.Pending $r.Active}}<form method="post" action="/?view=diagnostics" class="actions">
+   <input type="hidden" name="csrf" value="{{$p.CSRF}}"><input type="hidden" name="id" value="{{.}}">
+   <button name="intent" value="doctor">Diagnose ausführen</button>
+  </form>{{end}}</div>
+  <p>{{if $r.Pending}}Ausstehende Revision{{else}}{{routeStatus $r}}{{end}}</p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Diagnose für {{$r.Host}}"><table><thead><tr><th scope="col">Prüfschritt</th><th scope="col">Ergebnis</th><th scope="col">Letzte Prüfung</th><th scope="col">Letzter Erfolg</th></tr></thead>
+  <tbody>{{range $p.CheckNames}}{{$c := index $checks .}}
+  <tr><th scope="row">{{.}}</th><td>{{if gtZero $c.At}}<span class="{{if $c.OK}}good-text{{else}}warn-text{{end}}"><span aria-hidden="true">{{if $c.OK}}✓{{else}}×{{end}}</span> {{$c.Message}}</span>{{else}}Noch nicht geprüft{{end}}</td><td><time>{{nowText $c.At}}</time></td><td><time>{{nowText $c.SuccessAt}}</time></td></tr>
+  {{end}}</tbody></table></div>
+ </section>
+ {{else}}<section class="panel"><p>Für die Diagnose zuerst <a href="/?view=routes">eine Route anlegen</a>.</p></section>{{end}}
+ {{end}}
+ {{end}}
+</main>
+</body>
+</html>
+{{define "spec"}}<dl class="data">
+ <div><dt>Standort</dt><dd><code>{{.Site}}</code></dd></div><div><dt>Upstream</dt><dd><code>{{.Upstream}}</code></dd></div>
+ <div><dt>Zugriff</dt><dd>{{accessText .}}</dd></div>{{with .CA}}<div><dt>Interne CA</dt><dd><code>{{.}}</code></dd></div>{{end}}
+</dl>{{end}}

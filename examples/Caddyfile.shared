@@ -1,0 +1,9 @@
+{
+	admin unix//run/caddy/relay42-admin.sock
+	log {
+		exclude http.log.error http.log.access
+	}
+}
+
+# Vorhandene Site-Blöcke ergänzen.
+import /etc/caddy/relay42/routes.caddy

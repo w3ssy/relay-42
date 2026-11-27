@@ -1,0 +1,25 @@
+[Unit]
+Description=RELAY-42 connector listener %i
+Requires=wg-quick@relay42.service
+After=wg-quick@relay42.service
+PartOf=wg-quick@relay42.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+User=relay42
+Group=relay42
+ExecStart=/usr/local/bin/relay42 serve-listener %i
+TimeoutStartSec=12s
+Restart=on-failure
+RestartSec=3s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+PrivateDevices=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target wg-quick@relay42.service

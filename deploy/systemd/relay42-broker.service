@@ -1,0 +1,28 @@
+[Unit]
+Description=RELAY-42 privileged management broker
+Requires=relay42-broker.socket relay42-network.service
+Wants=wg-quick@relay42.service
+After=relay42-broker.socket relay42-network.service wg-quick@relay42.service relay42-caddy.service caddy.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+User=root
+Sockets=relay42-broker.socket
+ExecStart=/usr/local/bin/relay42 broker
+Restart=on-failure
+RestartSec=3s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/etc/caddy /etc/wireguard /var/lib/relay42
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_SETUID CAP_SETGID CAP_DAC_OVERRIDE CAP_CHOWN CAP_FOWNER
+AmbientCapabilities=CAP_SETUID CAP_SETGID
+ProtectKernelTunables=true
+ProtectKernelModules=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
