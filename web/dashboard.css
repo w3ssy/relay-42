@@ -57,6 +57,13 @@ code, pre, time { font-family: var(--mono); }
 code { overflow-wrap: anywhere; }
 time { font-size: .86rem; color: var(--muted); }
 pre { padding: .8rem 1rem; background: #10141a; border: 1px solid var(--edge); border-radius: 5px; color: var(--cyan); overflow: auto; line-height: 1.65; }
+.install-command {
+  display: block; width: 100%; margin: .55rem 0 .8rem; padding: .8rem 1rem;
+  background: #10141a; border: 1px solid var(--edge); border-radius: 5px;
+  color: var(--cyan); font: .92rem/1.5 var(--mono); resize: vertical;
+}
+.install-command + details { margin-bottom: .8rem; }
+.install-command + details summary { color: var(--cyan); cursor: pointer; }
 .badge { display: inline-flex; gap: .4rem; align-items: baseline; background: var(--raised); border: 1px solid var(--edge); border-radius: 1rem; padding: .1rem .6rem; font-size: .84rem; }
 .ready, .good-text { color: var(--cyan); }
 .pending { color: var(--amber); }

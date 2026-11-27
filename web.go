@@ -25,7 +25,8 @@ var pageTemplate = template.Must(template.New("dashboard.html").Funcs(template.F
 	"nowText": timestamp, "keysSites": orderedKeys[Site], "keysRoutes": orderedKeys[Route],
 	"keysCleanup": orderedKeys[Cleanup], "siteStatus": siteStatus, "routeStatus": routeStatus,
 	"accessText": accessText, "actionTitle": actionTitle, "publicURL": publicURL,
-	"connectorInit": Gateway.connectorInit, "connectorApply": Revision.connectorApply, "cleanupCommand": Cleanup.command,
+	"connectorInstall": Gateway.connectorInstall, "connectorInit": Gateway.connectorInit,
+	"connectorApply": Revision.connectorApply, "cleanupCommand": Cleanup.command,
 	"gtZero": func(t time.Time) bool { return !t.IsZero() },
 }).ParseFS(assets, "web/dashboard.html"))
 

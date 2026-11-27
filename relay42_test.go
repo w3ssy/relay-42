@@ -11,6 +11,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	stdhtml "html"
 	"io"
 	"net"
 	"net/http"
@@ -127,6 +128,8 @@ func testField(t *testing.T, html, field string) string {
 
 func TestDashboardCLIAndRecovery(t *testing.T) {
 	s, rt, audit := newTestStore(t)
+	s.state.Gateway.Endpoint = "2001:db8::10"
+	s.state.Gateway.WGPort = 51852
 	hashPath := filepath.Join(t.TempDir(), "admin.hash")
 	adminSecret := "local test admin passphrase"
 	hash, err := bcrypt.GenerateFromPassword([]byte(adminSecret), bcrypt.MinCost)
@@ -169,11 +172,27 @@ func TestDashboardCLIAndRecovery(t *testing.T) {
 	}
 	html := apply(sites, latest)
 	if !strings.Contains(html, "sudo relay42 connector init --site outpost-01") || !strings.Contains(html, "</html>") {
-		t.Fatal("Connector-Befehl fehlt")
+		t.Fatal("manueller Connector-Befehl fehlt")
+	}
+	installer := regexp.MustCompile(`(?s)<textarea [^>]*id="install-outpost-01"[^>]*readonly[^>]*>(.*?)</textarea>`).FindStringSubmatch(html)
+	if len(installer) != 2 {
+		t.Fatal("kopierbarer Connector-Installationsbefehl fehlt")
+	}
+	command := stdhtml.UnescapeString(installer[1])
+	for _, want := range []string{
+		"https://raw.githubusercontent.com/w3ssy/relay-42/main/deploy/bootstrap.sh &&",
+		`sudo bash "$installer" connector`,
+		"--site outpost-01 --ip 10.42.42.2 --network 10.42.42.0/24",
+		"--gateway-key " + wgTestKey(1),
+		"--endpoint '[2001:db8::10]:51852'",
+	} {
+		if !strings.Contains(command, want) {
+			t.Fatalf("Installationsbefehl enthält %q nicht", want)
+		}
 	}
 	html = apply(sites, edit(sites, "site.register", url.Values{"id": {"outpost-01"}, "key": {wgTestKey(2)}}))
-	if !strings.Contains(html, "Registriert") {
-		t.Fatal("Handshake fehlt")
+	if !strings.Contains(html, "Registriert") || strings.Contains(html, `id="install-outpost-01"`) {
+		t.Fatal("registrierter Connector muss den Handshake anstelle des Installationsbefehls anzeigen")
 	}
 
 	routes := web.URL + "/?view=routes"

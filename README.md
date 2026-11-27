@@ -15,6 +15,8 @@ Ersetze in den Beispielen `example.com`, `gateway.example.com` und `203.0.113.10
 
 Leite die drei öffentlichen Ports bei Bedarf von der Cloud- oder Router-Firewall auf das Gateway weiter. Gib per `--http-port`, `--https-port`, `--wg-port` und `--network` abweichende Werte an. Die öffentliche ACME-Validierung benötigt weiterhin einen von außen erreichbaren Standard-Challenge-Port. Das Beispiel mit direkter ACME-Ausstellung und der Port in der öffentlichen URL verwenden 80/443. Für lokale abweichende Listener-Ports plane die öffentliche Portabbildung und Caddy-Integration entsprechend.
 
+## Installationsassistent
+
 ### Direkt von GitHub installieren
 
 Auf einem frischen Ubuntu Server 24.04 LTS mit amd64 oder arm64 lädt der Bootstrap-Installer die Systempakete und den Quellcode, baut RELAY-42 mit einer temporären Go-Toolchain und richtet WireGuard, Caddy, Dashboard und systemd ein. Er fragt das Admin-Passwort verdeckt ab. Ersetze die Beispielwerte durch deine Domain, deinen WireGuard-Endpunkt und die öffentliche IPv4-Adresse. DNS und Freigaben beim vServer-Anbieter richtest du vor der Veröffentlichung einer Route ein.
@@ -25,18 +27,19 @@ curl -fsSLo relay42-bootstrap.sh https://raw.githubusercontent.com/w3ssy/relay-4
     --domain example.com --endpoint gateway.example.com --public-ip 203.0.113.10
 ```
 
-Für einen vorhandenen Caddy ab 2.8.4 verwende nach der Einrichtung des unten beschriebenen Imports zusätzlich `--shared-caddy`. Der Bootstrap lädt standardmäßig `main`. Für eine feste Version ersetze `main` in der Download-URL durch den vollständigen Commit-Hash und gib denselben Hash direkt nach der Rolle mit `--ref COMMIT` an.
+Für einen vorhandenen Caddy ab 2.8.4 verwende nach der [Einrichtung des Imports](#gateway-installieren) zusätzlich `--shared-caddy`. Der Bootstrap lädt standardmäßig `main`. Für eine feste Version ersetze `main` in der Download-URL durch den vollständigen Commit-Hash und gib denselben Hash direkt nach der Rolle mit `--ref COMMIT` an.
 
-Auf der Connector-VM installierst du die lokale CLI, WireGuard und die Listener-Units mit demselben Skript.
+Für ein Update lade den Bootstrap erneut herunter und führe ihn mit denselben Gateway-Optionen aus. Er startet die Gateway-Dienste mit der aktualisierten CLI und dem aktualisierten Dashboard.
 
-```bash
-curl -fsSLo relay42-bootstrap.sh https://raw.githubusercontent.com/w3ssy/relay-42/main/deploy/bootstrap.sh &&
-  sudo bash relay42-bootstrap.sh connector
-```
+### Connector über das Dashboard installieren
 
-Sobald du den Standort im Dashboard angelegt hast, kannst du die Optionen des dort angezeigten `connector init` auch direkt hinter `connector` an den Bootstrap übergeben. Er startet WireGuard und gibt den öffentlichen Schlüssel zur Übernahme im Gateway aus.
+1. [Öffne das Dashboard des vServers](#dashboard-öffnen). Lege unter **Standorte** den Standort **Outpost 01** mit der Kennung `outpost-01` an und bestätige die Vorschau.
+2. Kopiere unter **Connector installieren** den gesamten Befehl und führe ihn im Terminal der Connector-VM aus. Das Dashboard setzt Kennung, Tunnel-IP, Tunnelnetz, öffentlichen Gateway-Schlüssel und Endpunkt ein. Der Connector lädt den Bootstrap direkt von GitHub, installiert RELAY-42 und startet WireGuard.
+3. Übernimm den ausgegebenen **öffentlichen Connector-Schlüssel** im Dashboard, bestätige die Vorschau und klicke auf **Handshake prüfen**. Falls der erste Verbindungsversuch vor der Registrierung stattfand, warte auf den nächsten Versuch. Der Keepalive-Wert beträgt 25 Sekunden. Mit `sudo relay42 connector public-key` kannst du den öffentlichen Schlüssel erneut abrufen.
 
-### Alternative mit lokal gebauter CLI
+## Manuell
+
+### CLI bauen
 
 Installiere auf beiden VMs die Pakete und baue die CLI im Repository. Go 1.24 oder neuer wird benötigt. Verwende auf dem Gateway Caddy ab 2.8.4 aus dem offiziellen Paket-Repository, falls die Ubuntu-Version älter ist. [Go-Installation](https://go.dev/doc/install) · [Caddy-Installation für Ubuntu](https://caddyserver.com/docs/install#debian-ubuntu-raspbian-packages)
 
@@ -79,15 +82,23 @@ sudo bash deploy/install.sh gateway ./relay42 --shared-caddy \
   --domain example.com --endpoint gateway.example.com --public-ip 203.0.113.10
 ```
 
-Die Installation fragt verdeckt nach dem Dashboard-Passwort für `admin`. Das Passwort muss mindestens 12 und höchstens 72 Bytes lang sein. Wenn du die CLI ohne `sudo` betreiben möchtest, erteile nur vertrauenswürdigen Administratoren Zugriff auf den Broker und melde dich anschließend neu an.
+### Connector installieren
 
 ```bash
-sudo usermod -aG relay42-admin "$USER"
+sudo bash deploy/install.sh connector ./relay42
 ```
 
-Bei einer eigenen persistenten nftables-Konfiguration darf ein Reload den RELAY-42-Filter nicht entfernen. Binde die vom Dienst erzeugte Datei `/etc/relay42/network.nft` am Ende des eigenen Rulesets ein und prüfe den Reload vor der Inbetriebnahme mit `sudo nft -c -f /etc/nftables.conf`. Erhalte die Tunnelfilter auch bei einem Wechsel des Firewall-Werkzeugs.
+Lege den Standort im Dashboard an und öffne **Manuell einrichten, falls die CLI bereits installiert ist**. Führe den dort angezeigten Init-Befehl auf der Connector-VM aus. Am Gateway zeigt `sudo relay42 site list` denselben Befehl an. Beim Standardnetz und dem ersten Standort hat er diese Form. Setze `GATEWAY_PUBLIC_KEY` auf den angezeigten öffentlichen Schlüssel.
 
-### Dashboard öffnen
+```bash
+sudo relay42 connector init --site outpost-01 --ip 10.42.42.2 \
+  --network 10.42.42.0/24 --gateway-key "$GATEWAY_PUBLIC_KEY" \
+  --endpoint gateway.example.com:51820
+```
+
+Registriere danach den öffentlichen Connector-Schlüssel wie im [Installationsassistenten](#connector-über-das-dashboard-installieren) beschrieben.
+
+## Dashboard öffnen
 
 Führe auf deinem Rechner diesen Befehl aus und halte die SSH-Verbindung offen.
 
@@ -95,28 +106,33 @@ Führe auf deinem Rechner diesen Befehl aus und halte die SSH-Verbindung offen.
 ssh -N -L 127.0.0.1:8420:127.0.0.1:8420 ubuntu@gateway.example.com
 ```
 
-Öffne [http://127.0.0.1:8420/](http://127.0.0.1:8420/) und melde dich als `admin` an. Die Standardsitzung endet nach acht Stunden oder beim Neustart des Dashboard-Dienstes. Nach fünf Fehlversuchen blockiert der Dienst weitere Anmeldungen bis zum Ende des 15-Minuten-Fensters. Der Broker-Socket steht Mitgliedern der Gruppe `relay42-admin` auf dem Gateway offen und gewährt dieselben Verwaltungsrechte wie das Dashboard.
+Öffne [http://127.0.0.1:8420/](http://127.0.0.1:8420/) und melde dich als `admin` an. Das bei der Installation vergebene Passwort muss mindestens 12 und höchstens 72 Bytes lang sein. Die Standardsitzung endet nach acht Stunden oder beim Neustart des Dashboard-Dienstes. Nach fünf Fehlversuchen blockiert der Dienst weitere Anmeldungen bis zum Ende des 15-Minuten-Fensters.
 
-### Outpost 01 registrieren und Demo veröffentlichen
+Wenn du die CLI ohne `sudo` betreiben möchtest, erteile nur vertrauenswürdigen Administratoren Zugriff auf den Broker und melde dich anschließend neu an. Mitglieder der Gruppe `relay42-admin` erhalten dieselben Verwaltungsrechte wie das Dashboard.
 
-1. Öffne **Standorte**. Lege **Outpost 01** mit der Kennung `outpost-01` an und bestätige die Vorschau. Das Dashboard zeigt die zugewiesene Tunnel-IP und den vollständigen Init-Befehl. Dieselben Daten bekommst du am Gateway mit `sudo relay42 site list`.
-2. Installiere den Connector mit dem Bootstrap-Installer oder mit `sudo bash deploy/install.sh connector ./relay42` und einer lokal gebauten CLI. Kopiere dann den angezeigten Befehl vom Dashboard in dessen Terminal. Beim Standardnetz und dem ersten Standort hat er diese Form. Setze `GATEWAY_PUBLIC_KEY` auf den angezeigten öffentlichen Schlüssel.
+```bash
+sudo usermod -aG relay42-admin "$USER"
+```
+
+## Demo auf Outpost 01 veröffentlichen
+
+Beginne nach dem ersten WireGuard-Handshake.
+
+1. Starte auf dem Connector den Echodienst. Wenn du mit dem Installationsassistenten gearbeitet hast, lade [examples/echo.py](examples/echo.py) aus GitHub herunter. Die manuelle Installation kann die Datei aus dem Repository verwenden.
 
    ```bash
-   sudo relay42 connector init --site outpost-01 --ip 10.42.42.2 \
-     --network 10.42.42.0/24 --gateway-key "$GATEWAY_PUBLIC_KEY" \
-     --endpoint gateway.example.com:51820
+   curl -fsSLo echo.py https://raw.githubusercontent.com/w3ssy/relay-42/main/examples/echo.py &&
+     python3 echo.py
    ```
 
-3. Übernimm den ausgegebenen **öffentlichen Connector-Schlüssel** im Dashboard, bestätige die Vorschau und klicke auf **Handshake prüfen**. Falls das erste Paket vor dem Registrieren eintraf, warte auf den nächsten WireGuard-Versuch. Der Keepalive-Wert beträgt 25 Sekunden. Den lokalen öffentlichen Schlüssel kannst du mit `sudo relay42 connector public-key` erneut anzeigen.
-4. Starte auf dem Connector den Echodienst mit `python3 examples/echo.py`. Öffne im Dashboard **Routen**, trage Subdomain `demo`, Standort **Outpost 01**, Upstream `http://127.0.0.1:8080` und Basic-Auth-Benutzer `demo` ein. Wähle ein eigenes Passwort. Übernimm die geschützte Route über **Route prüfen** und **Änderung bestätigen**.
-5. Führe auf dem Connector den unter **Einrichtung ausstehend** angezeigten Befehl aus. Die Revisionskennung wird für jede Änderung neu erzeugt. Beim ersten Listener lautet der Befehl wie folgt, wobei `REVISION` den angezeigten Wert enthält.
+2. Öffne im Dashboard **Routen**, trage Subdomain `demo`, Standort **Outpost 01**, Upstream `http://127.0.0.1:8080` und Basic-Auth-Benutzer `demo` ein. Wähle ein eigenes Passwort. Übernimm die geschützte Route über **Route prüfen** und **Änderung bestätigen**.
+3. Führe auf dem Connector den unter **Einrichtung ausstehend** angezeigten Befehl aus. Die Revisionskennung wird für jede Änderung neu erzeugt. Beim ersten Listener lautet der Befehl wie folgt, wobei `REVISION` den angezeigten Wert enthält.
 
    ```bash
    sudo relay42 connector apply --revision "$REVISION" --listen 24000 --upstream 'http://127.0.0.1:8080'
    ```
 
-6. Öffne **Aktivierung prüfen** und bestätige. RELAY-42 prüft über den Tunnel die Revisionskennung und den Upstream. Caddy veröffentlicht die Route nach erfolgreicher Prüfung. Die DNS-Diagnose zeigt separat, ob A- und AAAA-Antworten zu den konfigurierten Gateway-Adressen passen.
+4. Öffne **Aktivierung prüfen** und bestätige. RELAY-42 prüft über den Tunnel die Revisionskennung und den Upstream. Caddy veröffentlicht die Route nach erfolgreicher Prüfung. Die DNS-Diagnose zeigt separat, ob A- und AAAA-Antworten zu den konfigurierten Gateway-Adressen passen.
 
    ```bash
    sudo relay42 route list
@@ -126,9 +142,9 @@ ssh -N -L 127.0.0.1:8420:127.0.0.1:8420 ubuntu@gateway.example.com
    ```
 
    Der erste Aufruf liefert nach der Zertifikatsausstellung HTTP 401. Der zweite fragt das Passwort verdeckt ab und zeigt die Echo-Antwort.
-7. Deaktiviere die Route am Gateway zum Abgleich der beiden Oberflächen mit `sudo relay42 route disable --subdomain demo`. Gib nach der Vorschau `ja` ein. Der Gateway-Eintrag verschwindet zuerst. Führe auf Outpost 01 den ausgegebenen Befehl `sudo relay42 connector remove --revision "$REVISION"` aus. Bestätige die abgeschlossene Bereinigung im Dashboard oder am Gateway mit `sudo relay42 cleanup ack --revision "$REVISION"`. Für einen erneuten Start verwende `sudo relay42 route enable --subdomain demo` und den neuen Einrichtungsschritt. `route remove` entfernt auch die gespeicherte Route.
+5. Deaktiviere die Route am Gateway zum Abgleich der beiden Oberflächen mit `sudo relay42 route disable --subdomain demo`. Gib nach der Vorschau `ja` ein. Der Gateway-Eintrag verschwindet zuerst. Führe auf Outpost 01 den ausgegebenen Befehl `sudo relay42 connector remove --revision "$REVISION"` aus. Bestätige die abgeschlossene Bereinigung im Dashboard oder am Gateway mit `sudo relay42 cleanup ack --revision "$REVISION"`. Für einen erneuten Start verwende `sudo relay42 route enable --subdomain demo` und den neuen Einrichtungsschritt. `route remove` entfernt auch die gespeicherte Route.
 
-### HTTPS-Upstreams
+## HTTPS-Upstreams
 
 Verwende einen HTTP(S)-Origin mit optionalem Port, beispielsweise `https://echo.office.example.com:8443`. Der Standort muss den Namen auflösen können. Alle DNS-Antworten müssen auf erlaubte Adressen zeigen. Bei internen Zertifikaten lege das CA-Zertifikat auf dem Connector ab und trage im Dashboard die CA-Kennung `outpost-ca` ein oder verwende `--ca outpost-ca` in der CLI.
 
@@ -139,6 +155,8 @@ sudo install -o root -g relay42 -m 0640 outpost-ca.pem /etc/relay42/ca/outpost-c
 Der Connector prüft Zertifikatskette und Hostname. Der CA-Eintrag ersetzt für diese Route die Systemvertrauensanker. Die Erreichbarkeitsprüfung sendet `HEAD /` und folgt keinen Weiterleitungen. Eine HTTP-Antwort zwischen 200 und 499 gilt als erreichbarer Dienst. Zwischen Connector und einem separaten LAN-Host bleibt HTTP unverschlüsselt.
 
 ## Betrieb und Vertrauensgrenzen
+
+Bei einer eigenen persistenten nftables-Konfiguration binde die vom Dienst erzeugte Datei `/etc/relay42/network.nft` am Ende des eigenen Rulesets ein. Prüfe den Reload mit `sudo nft -c -f /etc/nftables.conf` und erhalte die Tunnelfilter auch bei einem Wechsel des Firewall-Werkzeugs.
 
 - **Internet → Gateway.** Nur konfigurierte, aktivierte Hostnamen werden weitergeleitet. Geschützte Routen prüfen HTTP Basic Auth vor dem Proxying und jedem WebSocket-Upgrade. Caddy leitet HTTP auf HTTPS um. Im Shared-Modus verarbeitet der bestehende Caddy außerdem seine eigenen Site-Blöcke. Die RELAY-42-Subdomains müssen exklusiv für den Import reserviert sein.
 - **Gateway → Connector.** WireGuard beschränkt jeden Peer auf seine eigene `/32`-Tunnel-IP. Die Gateway-Firewall verwirft Transitpakete und neue eingehende Tunnel-Verbindungen. Connector-Listener sind an die WireGuard-IP und das Interface gebunden und nehmen ausschließlich Anfragen der Gateway-Tunnel-IP auf freigegebenen Ports an. RELAY-42 verändert keine globalen Forwarding-Einstellungen. Der Gateway-Host darf die explizit eingerichteten Listener direkt erreichen.

@@ -234,9 +234,27 @@ func (r Revision) digest() string {
 	return revisionDigest(r.ID, r.Port, r.Upstream, r.CA)
 }
 
-func (g Gateway) connectorInit(s Site, key string) string {
-	return fmt.Sprintf("sudo relay42 connector init --site %s --ip %s --network %s --gateway-key %s --endpoint '%s'",
+func (g Gateway) connectorOptions(s Site, key string) string {
+	return fmt.Sprintf("--site %s --ip %s --network %s --gateway-key %s --endpoint '%s'",
 		s.ID, s.IP, g.Network, key, net.JoinHostPort(g.Endpoint, strconv.Itoa(g.WGPort)))
+}
+
+func (g Gateway) connectorInit(s Site, key string) string {
+	return "sudo relay42 connector init " + g.connectorOptions(s, key)
+}
+
+func (g Gateway) connectorInstall(s Site, key string) string {
+	return fmt.Sprintf(`(
+  if ! command -v curl >/dev/null 2>&1; then
+    sudo apt-get update && sudo apt-get install -y curl || exit 1
+  fi
+  installer=$(mktemp) || exit 1
+  trap 'rm -f -- "$installer"' EXIT
+  curl --proto '=https' --proto-redir '=https' -fsSLo "$installer" \
+    https://raw.githubusercontent.com/w3ssy/relay-42/main/deploy/bootstrap.sh &&
+    sudo bash "$installer" connector \
+      %s
+)`, g.connectorOptions(s, key))
 }
 
 func (r Revision) connectorApply() string {

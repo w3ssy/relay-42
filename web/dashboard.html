@@ -115,8 +115,14 @@
   <dl class="data"><div><dt>Kennung</dt><dd><code>{{$site.ID}}</code></dd></div><div><dt>Tunnel-IP</dt><dd><code>{{$site.IP}}</code></dd></div><div><dt>Letzter WireGuard-Handshake</dt><dd><time>{{nowText $at}}</time></dd></div></dl>
   {{if not $site.Revoked}}
    {{if not $site.PublicKey}}
-   <h3>Auf dem Connector ausführen</h3>
-   <pre tabindex="0">{{connectorInit $s.Gateway $site $s.PublicKey}}</pre>
+   <h3>Connector installieren</h3>
+   <label for="install-{{$site.ID}}">Kopiere den gesamten Befehl und führe ihn auf der Connector-VM aus.</label>
+   <textarea class="install-command" id="install-{{$site.ID}}" rows="12" readonly spellcheck="false">{{connectorInstall $s.Gateway $site $s.PublicKey}}</textarea>
+   <details>
+    <summary>Manuell einrichten, falls die CLI bereits installiert ist</summary>
+    <pre tabindex="0">{{connectorInit $s.Gateway $site $s.PublicKey}}</pre>
+   </details>
+   <p>Übernimm anschließend den öffentlichen Schlüssel aus der Ausgabe des Connectors.</p>
    <form method="post" action="/?view=sites" class="fields inline">
     <input type="hidden" name="csrf" value="{{$p.CSRF}}"><input type="hidden" name="action" value="site.register"><input type="hidden" name="id" value="{{$site.ID}}">
     <label>Öffentlicher Connector-Schlüssel <input name="key" required maxlength="44" spellcheck="false" size="44"></label>

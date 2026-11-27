@@ -81,5 +81,7 @@ systemctl daemon-reload
 systemctl enable --now wg-quick@relay42.service
 systemctl enable "$caddy_unit"
 systemctl restart "$caddy_unit"
-systemctl enable --now relay42-broker.socket relay42-broker.service relay42-web.service
+systemctl enable --now relay42-broker.socket
+systemctl enable relay42-broker.service relay42-web.service
+systemctl restart relay42-broker.service relay42-web.service
 echo "Gateway installiert. Dashboard über den SSH-Tunnel auf http://127.0.0.1:8420/ öffnen."
