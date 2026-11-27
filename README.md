@@ -15,6 +15,29 @@ Ersetze in den Beispielen `example.com`, `gateway.example.com` und `203.0.113.10
 
 Leite die drei öffentlichen Ports bei Bedarf von der Cloud- oder Router-Firewall auf das Gateway weiter. Gib per `--http-port`, `--https-port`, `--wg-port` und `--network` abweichende Werte an. Die öffentliche ACME-Validierung benötigt weiterhin einen von außen erreichbaren Standard-Challenge-Port. Das Beispiel mit direkter ACME-Ausstellung und der Port in der öffentlichen URL verwenden 80/443. Für lokale abweichende Listener-Ports plane die öffentliche Portabbildung und Caddy-Integration entsprechend.
 
+### Direkt von GitHub installieren
+
+Auf einem frischen Ubuntu Server 24.04 LTS mit amd64 oder arm64 lädt der Bootstrap-Installer die Systempakete und den Quellcode, baut RELAY-42 mit einer temporären Go-Toolchain und richtet WireGuard, Caddy, Dashboard und systemd ein. Er fragt das Admin-Passwort verdeckt ab. Ersetze die Beispielwerte durch deine Domain, deinen WireGuard-Endpunkt und die öffentliche IPv4-Adresse. DNS und Freigaben beim vServer-Anbieter richtest du vor der Veröffentlichung einer Route ein.
+
+```bash
+curl -fsSLo relay42-bootstrap.sh https://raw.githubusercontent.com/w3ssy/relay-42/main/deploy/bootstrap.sh &&
+  sudo bash relay42-bootstrap.sh gateway \
+    --domain example.com --endpoint gateway.example.com --public-ip 203.0.113.10
+```
+
+Für einen vorhandenen Caddy ab 2.8.4 verwende nach der Einrichtung des unten beschriebenen Imports zusätzlich `--shared-caddy`. Der Bootstrap lädt standardmäßig `main`. Für eine feste Version ersetze `main` in der Download-URL durch den vollständigen Commit-Hash und gib denselben Hash direkt nach der Rolle mit `--ref COMMIT` an.
+
+Auf der Connector-VM installierst du die lokale CLI, WireGuard und die Listener-Units mit demselben Skript.
+
+```bash
+curl -fsSLo relay42-bootstrap.sh https://raw.githubusercontent.com/w3ssy/relay-42/main/deploy/bootstrap.sh &&
+  sudo bash relay42-bootstrap.sh connector
+```
+
+Sobald du den Standort im Dashboard angelegt hast, kannst du die Optionen des dort angezeigten `connector init` auch direkt hinter `connector` an den Bootstrap übergeben. Er startet WireGuard und gibt den öffentlichen Schlüssel zur Übernahme im Gateway aus.
+
+### Alternative mit lokal gebauter CLI
+
 Installiere auf beiden VMs die Pakete und baue die CLI im Repository. Go 1.24 oder neuer wird benötigt. Verwende auf dem Gateway Caddy ab 2.8.4 aus dem offiziellen Paket-Repository, falls die Ubuntu-Version älter ist. [Go-Installation](https://go.dev/doc/install) · [Caddy-Installation für Ubuntu](https://caddyserver.com/docs/install#debian-ubuntu-raspbian-packages)
 
 ```bash
@@ -77,7 +100,7 @@ ssh -N -L 127.0.0.1:8420:127.0.0.1:8420 ubuntu@gateway.example.com
 ### Outpost 01 registrieren und Demo veröffentlichen
 
 1. Öffne **Standorte**. Lege **Outpost 01** mit der Kennung `outpost-01` an und bestätige die Vorschau. Das Dashboard zeigt die zugewiesene Tunnel-IP und den vollständigen Init-Befehl. Dieselben Daten bekommst du am Gateway mit `sudo relay42 site list`.
-2. Führe auf dem Connector zuerst `sudo bash deploy/install.sh connector ./relay42` aus. Kopiere dann den angezeigten Befehl vom Dashboard in dessen Terminal. Beim Standardnetz und dem ersten Standort hat er diese Form. Setze `GATEWAY_PUBLIC_KEY` auf den angezeigten öffentlichen Schlüssel.
+2. Installiere den Connector mit dem Bootstrap-Installer oder mit `sudo bash deploy/install.sh connector ./relay42` und einer lokal gebauten CLI. Kopiere dann den angezeigten Befehl vom Dashboard in dessen Terminal. Beim Standardnetz und dem ersten Standort hat er diese Form. Setze `GATEWAY_PUBLIC_KEY` auf den angezeigten öffentlichen Schlüssel.
 
    ```bash
    sudo relay42 connector init --site outpost-01 --ip 10.42.42.2 \
